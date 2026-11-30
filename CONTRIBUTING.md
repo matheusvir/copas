@@ -1,0 +1,127 @@
+# Contribuindo com o Copas
+
+Fluxo de trabalho do projeto. Vale para as 5 trilhas (`heuristic`, `imitation`, `dqn`, `mccfr`, `infra`) e para a integração da demo.
+
+Inspirado no fluxo do PSoft Arena, adaptado para times sem revisão cruzada especialista: cada dono é responsável pelo próprio bot, com checklist leve no lugar de revisor especialista.
+
+## Antes de começar
+
+1. Clone o repositório:
+
+   ```bash
+   git clone https://github.com/matheusvir/copas.git
+   cd copas
+   ```
+
+2. Use Python 3.12+ e crie o ambiente da sua trilha:
+
+   ```bash
+   python -m venv .venv && source .venv/bin/activate
+   pip install -r requirements-dev.txt  # quando existir; senão, da sua trilha
+   ```
+
+3. Valide o smoke test da sua trilha antes de abrir branch (jogar vs aleatório + script repro com seed fixa + log PHH).
+
+4. Leia, nesta ordem:
+   - `README.md`
+   - `docs/PLAN.md`: contrato, orientação por bot e cronograma.
+   - Issue do seu entregável e da entrega da sua trilha.
+   - Esta `CONTRIBUTING.md` para branches, PRs e DoD.
+
+## Branches
+
+- `main`: versão entregue. **Sem commit direto.**
+- `feat/<bot>-<slug>-<issue>`: uma branch por issue, criada a partir de `main` atualizada.
+  Formato: prefixo `feat/` + trilha + slug curto + número da issue, tudo minúsculo com hífen.
+  Exemplos: `feat/heuristic-chen-potodds-12`, `feat/dqn-env-petzoo-7`, `feat/mccfr-blueprint-9`.
+  Correções usam `fix/<bot>-<slug>-<issue>`; docs, `docs/<slug>-<issue>`.
+
+  ```bash
+  git switch main && git pull --ff-only
+  git switch -c feat/dqn-env-petzoo-7
+  ```
+
+Sem branch de integração `projeto`: a integração acontece via PRs pequenos direto para `main` e tags por quinzena (`q1`, `q2`, `q3`, `q4`).
+
+## Pull requests
+
+- `feat/*` -> `main`: PR pequeno e focado em 1 issue. Descreva o que muda e por que, linke a issue (`closes #N`), diga como testar e mostre evidência (log, curva, comando repro).
+- **Sem squash.** Mantenha os commits da branch; o merge commit preserva o histórico.
+- **Self-merge liberado após checklist.** O autor pode mergear o próprio PR desde que o checklist esteja verde. Se houver alguém disponível, peça um review leve de checklist (não exige ser especialista no bot).
+- Se a branch ficou para trás, faça rebase em `main` (não merge de `main` na branch):
+
+  ```bash
+  git fetch origin
+  git rebase origin/main
+  ```
+
+### Template de PR
+
+```markdown
+## O que muda e por quê
+
+## Issue que fecha
+closes #
+
+## Como testar
+comandos + seed
+
+## Evidência
+logs / curvas / screenshots
+
+## Checklist
+- [ ] joga vs aleatório
+- [ ] respeita BotAPI (estado + máscara -> ação + motivo)
+- [ ] script repro roda com seed fixa
+- [ ] log PHH gerado
+- [ ] sem debug, TODO solto ou artefato gerado
+```
+
+## Commits
+
+Use [Conventional Commits](https://www.conventionalcommits.org/), escopo = trilha/recurso:
+
+```text
+feat(heuristic): adiciona pot odds no pós-flop
+fix(dqn): corrige máscara de ações ilegais
+test(imitation): cobre acurácia por street
+docs(plan): marca MLP como sugestão do dono
+```
+
+- Tipos: `feat`, `fix`, `test`, `refactor`, `docs`, `build`, `chore`.
+- Escopo em minúsculo, igual à trilha (`heuristic`, `imitation`, `dqn`, `mccfr`, `backend`, `frontend`, `infra`, `docs`).
+- Mensagem no imperativo e sem `wip`/`ajustes`.
+
+## Mudança de contrato
+
+Alteração na BotAPI (formato de estado, máscara, ação, motivo com equity/pot odds) ou no formato de log PHH exige, **no mesmo PR**:
+
+1. `docs/PLAN.md` atualizado no trecho de contrato.
+2. Teste cobrindo o novo comportamento (sucesso + erro).
+3. Justificativa explícita no PR.
+
+PR sem os itens aplicáveis não mergeia. Contrato fixado (5 ações, N 2–6, 100bb blinds 1/2, BotAPI, PHH, métricas bb/100) só muda com justificativa explícita.
+
+## Planejamento e revisão de qualidade
+
+- Antes de implementar, defina um plano curto na issue: escopo, fora de escopo e critério de aceite.
+- Em toda implementação, revise o diff para code smells: duplicação evitável, nomes pouco claros, responsabilidades misturadas, métodos extensos.
+- Mantenha treinos e avaliações reprodutíveis: seeds, comandos e versão do ambiente no log/PR.
+
+## Definição de pronto
+
+Um PR só é mergeável quando:
+
+- Smoke da trilha verde (vs aleatório + repro com seed + PHH).
+- Respeita a BotAPI e não quebra as outras trilhas.
+- Contrato/doc atualizados quando aplicável.
+- Checklist do PR marcado.
+- Sem código de debug, `TODO` solto ou arquivo gerado commitado.
+- Issue movida para Done no Project.
+
+## Project e labels
+
+- Project `copas`: colunas `Backlog, To Do, In Progress, Review, Done`. Views por bot + tabela por quinzena.
+- Labels por trilha: `bot/heuristic`, `bot/imitation`, `bot/dqn`, `bot/mccfr`, `infra`.
+- Tipo: `type:feat`, `type:fix`, `type:docs`, `type:chore`, `type:test`.
+- Tamanho: `size: S`, `size: M`, `size: L`. Sprint: `sprint:q1`, `sprint:q2`, `sprint:q3`, `sprint:q4`.
