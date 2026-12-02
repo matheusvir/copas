@@ -60,9 +60,9 @@ A observação tem tamanho fixo para 6 assentos com preenchimento dos lugares va
 
 O CFR parte do artigo de [Zinkevich e colegas](https://proceedings.neurips.cc/paper/2007/hash/08d98638c6fcd194a4b1e6992063e944-Abstract.html). Ele acumula arrependimento contrafactual por infoset e converge para equilíbrio em heads-up de soma zero. A tabela pura estoura em Hold'em 6-max, então usamos amostragem externa, que visita só parte da árvore por iteração e viabiliza o treino com abstração.
 
-A abstração segue a prática da área: pré-flop com 169 classes sem perda, pós-flop por faixas de força esperada com percentis. Ações restritas a fold, check ou call, meio pote, pote e all-in. O treino roda em [OpenSpiel](https://github.com/google-deepmind/open_spiel), que já traz CFR e MCCFR com medida de exploitability. Referência de escala e de deep CFR aparece nos [slides do ICML](https://icml.cc/media/icml-2019/Slides/4443.pdf) e no artigo do [Pluribus na Science](https://www.science.org/doi/10.1126/science.aao1733).
+A abstração segue a prática da área com orçamento explícito: pré-flop com 169 classes sem perda, pós-flop por faixas de força esperada com percentis na ordem de 100 buckets no flop, 50 no turn e 30 no river, com meta de até 10^6 infosets. Ações restritas a fold, check ou call, meio pote, pote e all-in, com no máximo 2 raises por street e aposta acima do pote colapsada em all-in. O alvo principal é heads-up; para 3 e 6 jogadores usamos abstração mais agressiva com fallback heurístico por projeto. O treino roda em [OpenSpiel](https://github.com/google-deepmind/open_spiel), com preferência pelos solvers CFR/MCCFR em C++ com serialização exposta em Python e DCFR como variante padrão; implementação Python pura só como referência. Referência de escala e de deep CFR aparece nos [slides do ICML](https://icml.cc/media/icml-2019/Slides/4443.pdf) e no artigo do [Pluribus na Science](https://www.science.org/doi/10.1126/science.aao1733).
 
-A primeira quinzena dimensiona o problema: número de infosets, tempo por iteração e memória do blueprint, para definir a profundidade máxima viável. O resultado é um blueprint offline com estratégia média. Na demo ele carrega pelo nome e responde por consulta. Situações fora da abstração usam fallback heurístico. Em Kuhn e Leduc medimos exploitability. Em Hold'em 6-max medimos lucro contra os outros bots.
+A primeira quinzena dimensiona o problema e congela a abstração somente com medidas anexadas: número de infosets, tempo por iteração e memória do blueprint. O resultado é um blueprint offline com estratégia média, com alvo principal em heads-up. Na demo ele carrega pelo nome e responde por consulta. Situações fora da abstração usam fallback em cascata e determinístico: colapso da sequência para o nó abstraído mais profundo, depois nearest-bucket por equity com cache, e por fim o heurístico calibrado por N; toda ativação é registrada para medir taxa de fallback por N. Em Kuhn e Leduc medimos exploitability. Em Hold'em 6-max medimos lucro contra os outros bots, sem meta de força.
 
 ### 3.6 Backend e front interativo
 
@@ -72,7 +72,7 @@ O front parte de projeto existente, como [React-Poker](https://github.com/Mikhai
 
 ### 3.7 Avaliação
 
-Medimos lucro em big blinds por 100 mãos em 2, 3 e 6 jogadores, com mesmas seeds entre bots e intervalo de confiança. O torneio intermediário usa 5 mil mãos por cenário; o torneio final usa 10 mil mãos por cenário. Medimos exploitability só em Kuhn e Leduc para situar o MCCFR. Medimos tempo médio por decisão no notebook da demo. Olhamos taxa de entrada no flop por posição e distribuição de ações por street. Anotamos notas curtas de quem jogou contra cada bot. Guardamos pesos, logs, seeds, comandos e versão do ambiente para repetir cada número.
+Medimos lucro em big blinds por 100 mãos em 2, 3 e 6 jogadores, com mesmas seeds entre bots e intervalo de confiança. O torneio intermediário usa 5 mil mãos por cenário; o torneio final usa 10 mil mãos por cenário. Medimos exploitability só em Kuhn e Leduc para situar o MCCFR, com alvo definido na Q1 a partir dos dados. O CFR em 6-max é avaliado por bb/100 e análise qualitativa de estilo, sem meta de força. Medimos taxa de ativação do fallback por N e tempo médio por decisão no notebook da demo, com teto de 1 ms para o fallback. Olhamos taxa de entrada no flop por posição e distribuição de ações por street. Anotamos notas curtas de quem jogou contra cada bot. Guardamos pesos, logs, seeds, comandos e versão do ambiente para repetir cada número.
 
 ## 4. Entrega
 
@@ -87,8 +87,8 @@ Cada membro responde por uma trilha de ponta a ponta. Cada trilha só integra ap
 
 | Membro | Foco |
 |---|---|
-| Railton Dantas | MCCFR, parte 1: abstração de cartas, bucketing pré-flop e faixas de equity pós-flop em OpenSpiel. |
-| Lucas Gabriel | MCCFR, parte 2 + front: amostragem externa, controle de variância, exportação do blueprint e metade do front (mesa dinâmica e ligação websocket). |
+| Railton Dantas | MCCFR, HU e abstração: bucketing pré-flop em 169 classes, faixas de equity pós-flop e blueprint heads-up em OpenSpiel. |
+| Lucas Gabriel | MCCFR 3/6 + front: amostragem externa, controle de variância, blueprint reduzido para 3/6 com fallback em cascata, exportação do blueprint e metade do front (mesa dinâmica e ligação websocket). |
 | Matheus Virgolino | DQN + avaliação: self-play com currículo de N em PettingZoo, protocolo de torneio e métricas. |
 | Manoel Netto | Imitação + backend: recorte PHH e MLP, mais PokerKit com FastAPI, estado para N variáveis e registro de modelos. |
 | João Pereira | Heurístico + front: eval7, Chen, pot odds, Bayes e genético, mais seletor de bot, painel de equity e demo humana. |
@@ -103,8 +103,8 @@ Quatro quinzenas de duas semanas. Cada membro entrega um item por quinzena.
 
 | Membro | Entregável |
 |---|---|
-| Railton Dantas | MCCFR: abstração de cartas definida, Kuhn rodando em OpenSpiel e dimensionamento de infosets, tempo e memória. |
-| Lucas Gabriel | MCCFR + front: amostragem externa roda em Kuhn e Leduc, mais esqueleto da mesa dinâmica. |
+| Railton Dantas | MCCFR: abstração de cartas definida, Kuhn rodando em OpenSpiel e abstração congelada com medidas de infosets, tempo por iteração e memória. |
+| Lucas Gabriel | MCCFR + front: amostragem externa roda em Kuhn e Leduc com DCFR, mais esqueleto da mesa dinâmica. |
 | Matheus Virgolino | DQN + avaliação: ambiente PettingZoo NL roda, treino contra aleatório inicia e esboço do protocolo de avaliação. |
 | Manoel Netto | Imitação + backend: recorte PHH pronto, pipeline do MLP roda e PokerKit abre mesa com estado para N variável. |
 | João Pereira | Heurístico + front: eval7 com Chen e pot odds joga contra aleatório, mais fork com mesa mínima em 2 e 6. |
@@ -113,8 +113,8 @@ Quatro quinzenas de duas semanas. Cada membro entrega um item por quinzena.
 
 | Membro | Entregável |
 |---|---|
-| Railton Dantas | MCCFR: 169 classes pré-flop e faixas por percentil implementadas. |
-| Lucas Gabriel | MCCFR + front: exploitability em queda em jogo pequeno e ligação front-backend por websocket. |
+| Railton Dantas | MCCFR: 169 classes pré-flop e faixas por percentil implementadas (100/50/30, máx 2 raises, teto de 10^6 infosets). |
+| Lucas Gabriel | MCCFR + front: exploitability em queda em jogo pequeno com solver C++ e ligação front-backend por websocket. |
 | Matheus Virgolino | DQN + avaliação: vence aleatório em heads-up, inicia N igual a 3, API registra modelos e grava logs de mão. |
 | Manoel Netto | Imitação + backend: MLP com perda e acurácia por street e API registra modelos por nome. |
 | João Pereira | Heurístico + front: Bayes simples, primeira versão do genético e seletor de bot no front. |
@@ -123,8 +123,8 @@ Quatro quinzenas de duas semanas. Cada membro entrega um item por quinzena.
 
 | Membro | Entregável |
 |---|---|
-| Railton Dantas | MCCFR: blueprint reduzido para 6-max pronto. |
-| Lucas Gabriel | MCCFR + front: blueprint carregado com fallback heurístico e modo bot contra bot. |
+| Railton Dantas | MCCFR: blueprint heads-up pronto e blueprint reduzido para 6-max com fallback integrado. |
+| Lucas Gabriel | MCCFR + front: blueprint carregado com fallback em cascata (colapso, nearest-bucket, heurístico) e modo bot contra bot. |
 | Matheus Virgolino | DQN + avaliação: pesos para 2, 3 e 6 com pool de oponentes e torneio de 5 mil mãos por cenário. |
 | Manoel Netto | Imitação + backend: modelo exportado e potes laterais em 6-max validados. |
 | João Pereira | Heurístico + front: limiares calibrados por N e painel de equity; humano joga contra heurístico. |
