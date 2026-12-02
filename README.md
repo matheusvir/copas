@@ -1,1 +1,1 @@
-# copas
+# COPAS (COmpetitive Poker Agent System)

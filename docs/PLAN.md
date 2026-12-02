@@ -1,4 +1,6 @@
-# Plano do Projeto — Comparativo de múltiplos algoritmos para jogar Poker
+# COPAS (COmpetitive Poker Agent System)
+
+Comparativo de múltiplos algoritmos para jogar Poker
 
 ## 1. Equipe
 

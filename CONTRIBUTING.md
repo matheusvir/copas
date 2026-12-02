@@ -77,6 +77,18 @@ logs / curvas / screenshots
 - [ ] sem debug, TODO solto ou artefato gerado
 ```
 
+## Revisores por trilha
+
+Review leve de checklist, sem exigir especialidade no bot. O revisor está registrado no corpo da issue. Self-merge continua liberado após o checklist.
+
+| Trilha | Dono | Revisor |
+|---|---|---|
+| Heurístico + front | @jpereira-Dev | @ManoelNetto26 |
+| Imitação + backend | @ManoelNetto26 | @matheusvir |
+| DQN + avaliação | @matheusvir | @Lucaslg7 |
+| MCCFR parte 1 | @RailtonDantas | @Lucaslg7 |
+| MCCFR parte 2 + front | @Lucaslg7 | @RailtonDantas |
+
 ## Commits
 
 Use [Conventional Commits](https://www.conventionalcommits.org/), escopo = trilha/recurso:
