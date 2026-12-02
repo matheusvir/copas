@@ -4,6 +4,10 @@ Fluxo de trabalho do projeto. Vale para as 5 trilhas (`heuristic`, `imitation`, 
 
 Inspirado no fluxo do PSoft Arena, adaptado para times sem revisão cruzada especialista: cada dono é responsável pelo próprio bot, com checklist leve no lugar de revisor especialista.
 
+## Idioma
+
+Documentos (`README.md`, `docs/PLAN.md`, esta `CONTRIBUTING.md`) ficam em português. Código, comentários, commits e nomes de branch vão em inglês.
+
 ## Antes de começar
 
 1. Clone o repositório:
@@ -94,15 +98,15 @@ Review leve de checklist, sem exigir especialidade no bot. O revisor está regis
 Use [Conventional Commits](https://www.conventionalcommits.org/), escopo = trilha/recurso:
 
 ```text
-feat(heuristic): adiciona pot odds no pós-flop
-fix(dqn): corrige máscara de ações ilegais
-test(imitation): cobre acurácia por street
-docs(plan): marca MLP como sugestão do dono
+feat(heuristic): add pot odds to postflop decision
+fix(dqn): mask illegal actions
+test(imitation): cover per-street accuracy
+docs(plan): clarify blueprint fallback
 ```
 
 - Tipos: `feat`, `fix`, `test`, `refactor`, `docs`, `build`, `chore`.
 - Escopo em minúsculo, igual à trilha (`heuristic`, `imitation`, `dqn`, `mccfr`, `backend`, `frontend`, `infra`, `docs`).
-- Mensagem no imperativo e sem `wip`/`ajustes`.
+- Mensagem em inglês, no imperativo e sem `wip`/`fixes` genéricos.
 
 ## Mudança de contrato
 
