@@ -1,0 +1,5 @@
+# Python 3.12+
+eval7==0.1.11
+pokerkit==0.7.8
+pytest==9.2.0
+scikit-learn==1.9.1
