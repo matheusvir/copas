@@ -89,7 +89,7 @@ Review leve de checklist, sem exigir especialidade no bot. O revisor está regis
 |---|---|---|
 | Heurístico + front | @jpereira-Dev | @ManoelNetto26 |
 | Imitação + backend | @ManoelNetto26 | @matheusvir |
-| DQN + avaliação | @matheusvir | @Lucaslg7 |
+| DQN + avaliação | @matheusvir | @jpereira-Dev |
 | MCCFR parte 1 | @RailtonDantas | @Lucaslg7 |
 | MCCFR parte 2 + front | @Lucaslg7 | @RailtonDantas |
 
