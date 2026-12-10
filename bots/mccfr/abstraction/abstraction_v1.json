@@ -1,0 +1,37 @@
+{
+  "version": "v1-169-100-50-30-r2",
+  "game": "heads-up no-limit hold'em",
+  "stack": 200,
+  "blinds": [1, 2],
+  "card_format": "eval7/PokerKit strings, e.g. Ah, Td",
+  "buckets": {
+    "preflop": 169,
+    "flop": 100,
+    "turn": 50,
+    "river": 30
+  },
+  "bucketing": {
+    "preflop": "lossless: 13 pairs, 78 suited, 78 offsuit",
+    "flop": "equal-frequency percentiles of E[HS] vs a uniformly random opponent hand",
+    "turn": "equal-frequency percentiles of E[HS] vs a uniformly random opponent hand",
+    "river": "equal-frequency percentiles of E[HS] vs a uniformly random opponent hand"
+  },
+  "recall": "imperfect: infoset = player, street, current-street bucket, betting history",
+  "actions": ["fold", "check_call", "half_pot", "pot", "all_in"],
+  "bet_sizing": "OpenSpiel universal_poker fchpa: half_pot raises to max_spent + 0.5 * pot_after_call, pot to max_spent + pot_after_call",
+  "max_raises": {
+    "preflop": 2,
+    "flop": 2,
+    "turn": 2,
+    "river": 2
+  },
+  "raise_cap_counts": "every aggressive action (bet, raise, all-in); the posted big blind does not count",
+  "all_in_rule": "a half_pot or pot size that reaches or exceeds the remaining stack collapses into all_in",
+  "sizing": {
+    "infosets_total": 550180,
+    "ceiling": 1000000,
+    "counted_on": "2026-12-05",
+    "count_command": "python -m bots.mccfr.scripts.count_infosets --buckets 169,100,50,30 --max-raises 2",
+    "report": null
+  }
+}
