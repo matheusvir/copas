@@ -1,8 +1,10 @@
 import json
+from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
+from pokerkit import HandHistory
 
 from copas.imitation.actions import PokerAction
 from copas.imitation.dataset import collect_balanced_examples, write_dataset
@@ -26,7 +28,7 @@ def test_dataset_collection_balances_player_count_and_street(tmp_path: Path) -> 
     write_dataset(examples, output)
     rows = [json.loads(line) for line in output.read_text().splitlines()]
     assert len(rows) == 2
-    assert {row["hand_id"] for row in rows} == {f"{fixture}!{fixture}"}
+    assert {row["hand_id"] for row in rows} == {f"{fixture}!{fixture}#0"}
 
 
 def test_dataset_reads_phh_members_directly_from_zip(tmp_path: Path) -> None:
@@ -43,6 +45,43 @@ def test_dataset_reads_phh_members_directly_from_zip(tmp_path: Path) -> None:
     assert len(examples) == 2
     assert counts[3, 0] == counts[3, 1] == 1
     assert all(str(archive_path) in example.hand_id for example in examples)
+
+
+def test_dataset_reads_multiple_histories_from_phhs_member(tmp_path: Path) -> None:
+    fixture = Path(__file__).parent / "fixtures" / "three_player.phh"
+    history = HandHistory.loads(fixture.read_text())
+    contents = BytesIO()
+    HandHistory.dump_all([history, history], contents)
+    archive_path = tmp_path / "multi.zip"
+    with ZipFile(archive_path, "w") as archive:
+        archive.writestr("hands/multi.phhs", contents.getvalue())
+
+    examples, counts = collect_balanced_examples(
+        [archive_path],
+        per_stratum=1,
+    )
+
+    assert len(examples) == 2
+    assert counts[3, 0] == counts[3, 1] == 1
+    assert all("#0" in example.hand_id for example in examples)
+
+
+def test_zip_path_filters_and_order_prioritize_requested_sources(tmp_path: Path) -> None:
+    fixture = Path(__file__).parent / "fixtures" / "three_player.phh"
+    archive_path = tmp_path / "ordered.zip"
+    with ZipFile(archive_path, "w") as archive:
+        archive.write(fixture, "nolimit/example.phh")
+        archive.write(fixture, "pluribus/example.phh")
+
+    examples, _ = collect_balanced_examples(
+        [archive_path],
+        per_stratum=1,
+        player_counts=(3,),
+        path_contains=("pluribus", "nolimit"),
+    )
+
+    assert examples
+    assert all("pluribus/" in example.hand_id for example in examples)
 
 
 def test_grouped_validation_keeps_each_hand_in_one_split() -> None:

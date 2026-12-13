@@ -1,4 +1,5 @@
 from pathlib import Path
+from decimal import Decimal
 from types import SimpleNamespace
 
 from copas.imitation.actions import PokerAction
@@ -25,6 +26,28 @@ def test_examples_use_pre_action_states_and_known_private_cards() -> None:
     assert [example.street for example in examples] == [0, 0, 0, 1, 1, 1]
     assert all(example.player_count == 3 for example in examples)
     assert all(example.hand_id == "fixture" for example in examples)
+    assert [example.actor_index for example in examples] == [2, 0, 1, 0, 1, 2]
+    assert [example.action_text for example in examples] == [
+        "p3 cc",
+        "p1 cc",
+        "p2 cc",
+        "p1 cbr 5000",
+        "p2 cc",
+        "p3 f",
+    ]
+    assert all(example.source_kind == "observed_phh" for example in examples)
+
+
+def test_synthetic_source_provenance_is_preserved() -> None:
+    examples = list(
+        examples_from_phh(
+            PHH,
+            source_kind="synthetic_policy_pool",
+        )
+    )
+
+    assert examples
+    assert {example.source_kind for example in examples} == {"synthetic_policy_pool"}
 
 
 def test_recent_action_encoding_is_empty_before_first_decision() -> None:
@@ -67,9 +90,9 @@ def test_unusable_raise_size_falls_back_to_check_call() -> None:
 def test_decimal_chip_amounts_are_supported() -> None:
     state = SimpleNamespace(
         player_count=2,
-        bets=[0, 0],
-        stacks=[1000, 1000],
-        total_pot_amount=1000,
+        bets=[Decimal("0"), Decimal("0")],
+        stacks=[Decimal("1000"), Decimal("1000")],
+        total_pot_amount=Decimal("1000"),
     )
 
     assert _parse_action("p1 cbr 100.5", state) == (0, PokerAction.HALF_POT)

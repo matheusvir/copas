@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from copy import deepcopy
 from dataclasses import dataclass
+from decimal import Decimal, DecimalException
 import re
 
 from pokerkit import HandHistory
@@ -25,6 +26,9 @@ class TrainingExample:
     player_count: int
     street: int
     hand_id: str = ""
+    actor_index: int = -1
+    action_text: str = ""
+    source_kind: str = "observed_phh"
 
 
 def _parse_action(
@@ -52,18 +56,19 @@ def _parse_action(
     if amount_text is None:
         return player_index, PokerAction.CHECK_CALL
 
-    target_bet = float(amount_text)
-    chips_to_commit = target_bet - state.bets[player_index]
+    target_bet = Decimal(amount_text)
+    chips_to_commit = target_bet - Decimal(str(state.bets[player_index]))
     if chips_to_commit <= 0:
         return player_index, PokerAction.CHECK_CALL
 
-    pot_before_action = state.total_pot_amount
     try:
+        pot_before_action = Decimal(str(state.total_pot_amount))
+        remaining_stack = Decimal(str(state.stacks[player_index]))
         label = action_from_pot_fraction(
-            chips_to_commit / pot_before_action,
-            is_all_in=chips_to_commit >= state.stacks[player_index],
+            float(chips_to_commit / pot_before_action),
+            is_all_in=chips_to_commit >= remaining_stack,
         )
-    except (ValueError, ZeroDivisionError):
+    except (ValueError, ZeroDivisionError, DecimalException, OverflowError):
         label = PokerAction.CHECK_CALL
     return player_index, label
 
@@ -72,6 +77,7 @@ def examples_from_phh(
     text: str,
     *,
     hand_id: str = "",
+    source_kind: str = "observed_phh",
 ) -> Iterator[TrainingExample]:
     """Yield known-card player decisions from one PHH hand.
 
@@ -80,6 +86,20 @@ def examples_from_phh(
     back to check/call, as specified by the project plan.
     """
     history = HandHistory.loads(text)
+    yield from examples_from_history(
+        history,
+        hand_id=hand_id,
+        source_kind=source_kind,
+    )
+
+
+def examples_from_history(
+    history: HandHistory,
+    *,
+    hand_id: str = "",
+    source_kind: str = "observed_phh",
+) -> Iterator[TrainingExample]:
+    """Yield known-card player decisions from an already-parsed hand."""
     state_actions = iter(history.state_actions)
     initial_state, _ = next(state_actions)
     previous_state = deepcopy(initial_state)
@@ -109,6 +129,9 @@ def examples_from_phh(
                         player_count=previous_state.player_count,
                         street=previous_state.street_index,
                         hand_id=hand_id,
+                        actor_index=actor_index,
+                        action_text=raw_action,
+                        source_kind=source_kind,
                     )
                 recent_actions.append(parsed)
                 del recent_actions[:-8]

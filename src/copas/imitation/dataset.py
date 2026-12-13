@@ -3,31 +3,102 @@
 from collections import Counter
 from collections.abc import Iterator, Sequence
 import argparse
+from io import BytesIO
 import json
 from pathlib import Path
 import random
+from typing import BinaryIO
 from zipfile import ZipFile
 
-from copas.imitation.phh import TrainingExample, examples_from_phh
+from pokerkit import HandHistory
+
+from copas.imitation.phh import TrainingExample, examples_from_history
 
 
-def _iter_phh_sources(source: Path) -> Iterator[tuple[str, str]]:
+def _histories_from_stream(stream: BinaryIO, suffix: str) -> Iterator[HandHistory]:
+    if suffix.lower() == ".phh":
+        yield HandHistory.loads(stream.read().decode("utf-8", errors="replace"))
+    else:
+        yield from HandHistory.load_all(stream)
+
+
+def _matches_path_filter(path: str, path_contains: Sequence[str]) -> bool:
+    return not path_contains or any(
+        fragment.casefold() in path.casefold()
+        for fragment in path_contains
+    )
+
+
+def _path_priority(path: str, path_contains: Sequence[str]) -> int:
+    lowered_path = path.casefold()
+    return next(
+        (
+            index
+            for index, fragment in enumerate(path_contains)
+            if fragment.casefold() in lowered_path
+        ),
+        len(path_contains),
+    )
+
+
+def _iter_phh_sources(
+    source: Path,
+    *,
+    path_contains: Sequence[str] = (),
+) -> Iterator[tuple[str, int, HandHistory]]:
     if source.is_dir():
-        for path in sorted(source.rglob("*.phh")):
-            yield str(path), path.read_text(encoding="utf-8", errors="replace")
+        paths = sorted(
+            path for path in source.rglob("*")
+            if path.is_file() and path.suffix.lower() in {".phh", ".phhs"}
+        )
+        for path in paths:
+            if not _matches_path_filter(str(path), path_contains):
+                continue
+            try:
+                with path.open("rb") as stream:
+                    for index, history in enumerate(
+                        _histories_from_stream(stream, path.suffix)
+                    ):
+                        yield str(path), index, history
+            except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+                continue
         return
 
     if source.suffix.lower() == ".zip":
         with ZipFile(source) as archive:
-            for member in archive.infolist():
-                if member.is_dir() or not member.filename.lower().endswith(".phh"):
+            members = [
+                member
+                for member in archive.infolist()
+                if not member.is_dir()
+                and Path(member.filename).suffix.lower() in {".phh", ".phhs"}
+                and _matches_path_filter(member.filename, path_contains)
+            ]
+            members.sort(
+                key=lambda member: _path_priority(member.filename, path_contains)
+            )
+            for member in members:
+                suffix = Path(member.filename).suffix.lower()
+                try:
+                    with archive.open(member) as stream:
+                        for index, history in enumerate(
+                            _histories_from_stream(stream, suffix)
+                        ):
+                            yield member.filename, index, history
+                except (ValueError, KeyError, TypeError, UnicodeDecodeError):
                     continue
-                with archive.open(member) as stream:
-                    yield member.filename, stream.read().decode("utf-8", errors="replace")
         return
 
-    if source.suffix.lower() == ".phh":
-        yield str(source), source.read_text(encoding="utf-8", errors="replace")
+    if source.suffix.lower() in {".phh", ".phhs"}:
+        if not _matches_path_filter(str(source), path_contains):
+            return
+        try:
+            with source.open("rb") as stream:
+                for index, history in enumerate(
+                    _histories_from_stream(stream, source.suffix)
+                ):
+                    yield str(source), index, history
+        except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+            return
         return
 
     raise ValueError(f"unsupported PHH source: {source}")
@@ -38,20 +109,41 @@ def collect_balanced_examples(
     *,
     per_stratum: int = 1500,
     seed: int = 42,
+    variants: Sequence[str] = ("NT",),
+    player_counts: Sequence[int] = (2, 3, 6),
+    path_contains: Sequence[str] = (),
+    source_kind: str = "observed_phh",
 ) -> tuple[list[TrainingExample], Counter[tuple[int, int]]]:
-    """Collect at most ``per_stratum`` examples for every (players, street)."""
+    """Collect a capped, variant-filtered sample for every (players, street)."""
     if per_stratum <= 0:
         raise ValueError("per_stratum must be positive")
+    if not variants:
+        raise ValueError("at least one PHH variant must be selected")
+    if not player_counts or any(count not in (2, 3, 6) for count in player_counts):
+        raise ValueError("player_counts must contain one or more of 2, 3, and 6")
 
     examples: list[TrainingExample] = []
     counts: Counter[tuple[int, int]] = Counter()
-    strata = {(players, street) for players in (2, 3, 6) for street in range(4)}
+    strata = {
+        (players, street)
+        for players in player_counts
+        for street in range(4)
+    }
 
     for source in sources:
-        for member_name, text in _iter_phh_sources(source):
-            hand_id = f"{source}!{member_name}"
+        for member_name, hand_index, history in _iter_phh_sources(
+            source,
+            path_contains=path_contains,
+        ):
+            if history.variant not in variants:
+                continue
+            hand_id = f"{source}!{member_name}#{hand_index}"
             try:
-                hand_examples = examples_from_phh(text, hand_id=hand_id)
+                hand_examples = examples_from_history(
+                    history,
+                    hand_id=hand_id,
+                    source_kind=source_kind,
+                )
                 for example in hand_examples:
                     key = (example.player_count, example.street)
                     if key in strata and counts[key] < per_stratum:
@@ -80,6 +172,9 @@ def write_dataset(examples: Sequence[TrainingExample], output: Path) -> None:
                 "player_count": example.player_count,
                 "street": example.street,
                 "hand_id": example.hand_id,
+                "actor_index": example.actor_index,
+                "action_text": example.action_text,
+                "source_kind": example.source_kind,
             }
             stream.write(json.dumps(row, separators=(",", ":")) + "\n")
 
@@ -90,12 +185,24 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=Path("data/processed/imitation.jsonl"))
     parser.add_argument("--per-stratum", type=int, default=1500)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--variant", action="append", dest="variants")
+    parser.add_argument("--players", action="append", type=int, dest="player_counts")
+    parser.add_argument("--path-contains", action="append", default=[])
+    parser.add_argument(
+        "--source-kind",
+        choices=("observed_phh", "synthetic_policy_pool"),
+        default="observed_phh",
+    )
     args = parser.parse_args()
 
     examples, counts = collect_balanced_examples(
         args.source,
         per_stratum=args.per_stratum,
         seed=args.seed,
+        variants=args.variants or ["NT"],
+        player_counts=args.player_counts or [2, 3, 6],
+        path_contains=args.path_contains,
+        source_kind=args.source_kind,
     )
     write_dataset(examples, args.output)
     print(f"Wrote {len(examples)} examples to {args.output}")
