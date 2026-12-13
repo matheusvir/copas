@@ -4,14 +4,18 @@ import json
 import pytest
 from pokerkit import NoLimitTexasHoldem
 
-from bots.common.adapter import to_observation
+from bots.common.adapter import pot_odds, to_observation
 from bots.common.api import Action, Observation
 from bots.common.runner import AUTOMATIONS
+from bots.heuristic.bot import HeuristicBot
 from bots.heuristic.chen import chen_score
 from bots.heuristic.config import DEFAULT_PATH, load_config
 from bots.heuristic.policy import (
     has_raise,
     legalize,
+    legalize_postflop,
+    postflop_decision,
+    postflop_range,
     preflop_decision,
     preflop_range,
 )
@@ -229,3 +233,120 @@ class TestConfig:
 
     def test_legalize_prefers_check_call(self):
         assert legalize(Action.POT, frozenset({Action.CHECK_CALL})) is Action.CHECK_CALL
+
+
+def flop_obs(
+    cards=("As", "Ah"),
+    board=("2c", "7d", "9s"),
+    to_call=2,
+    pot=6,
+    mask=None,
+    street="flop",
+):
+    if mask is None:
+        mask = FULL_MASK if to_call > 0 else NO_FOLD_MASK
+    return Observation(
+        seat=0,
+        n_players=2,
+        n_opponents=1,
+        own_cards=cards,
+        board=board,
+        street=street,
+        pot=pot,
+        to_call=to_call,
+        stacks=(200, 200),
+        button_seat=1,
+        position=1,
+        legal_actions=mask,
+    )
+
+
+class TestPotOdds:
+    def test_derivations(self):
+        assert pot_odds(2, 6) == pytest.approx(0.25)
+        assert pot_odds(10, 20) == pytest.approx(1 / 3)
+        assert pot_odds(0, 9) == 0.0
+
+
+class TestPostflopRanges:
+    def test_exact_boundaries(self):
+        config = load_config()
+        odds = 0.25
+        raise_at = odds + config.raise_margin
+        strong_at = odds + config.strong_margin
+        assert postflop_range(odds - 1e-9, odds, config) is Action.FOLD
+        assert postflop_range(odds, odds, config) is Action.CHECK_CALL
+        assert postflop_range(raise_at - 1e-9, odds, config) is Action.CHECK_CALL
+        assert postflop_range(raise_at, odds, config) is Action.HALF_POT
+        assert postflop_range(strong_at - 1e-9, odds, config) is Action.HALF_POT
+        assert postflop_range(strong_at, odds, config) is Action.POT
+
+    def test_oversized_raise_collapses_to_all_in(self):
+        mask = frozenset({Action.CHECK_CALL, Action.ALL_IN})
+        assert legalize_postflop(Action.HALF_POT, mask) is Action.ALL_IN
+        assert legalize_postflop(Action.POT, mask) is Action.ALL_IN
+
+    def test_fold_falls_back_when_not_legal(self):
+        mask = frozenset({Action.CHECK_CALL, Action.ALL_IN})
+        assert legalize_postflop(Action.FOLD, mask) is Action.CHECK_CALL
+
+
+class TestPostflopDecision:
+    def test_fills_equity_pot_odds_and_reason(self):
+        observation = flop_obs()
+        decision = postflop_decision(observation, simulations=80)
+        assert decision.equity is not None
+        assert decision.pot_odds == pytest.approx(2 / 8)
+        assert decision.reason.startswith("equity=")
+        assert "pot_odds=" in decision.reason
+        assert decision.action in observation.legal_actions
+
+    def test_zero_to_call_has_zero_pot_odds(self):
+        observation = flop_obs(to_call=0, pot=6)
+        decision = postflop_decision(observation, simulations=60)
+        assert decision.pot_odds == 0.0
+        assert decision.action in observation.legal_actions
+
+    def test_every_action_is_legal_across_hands(self):
+        for cards, board in [
+            (("As", "Ah"), ("2c", "7d", "9s")),
+            (("7c", "2d"), ("Ac", "Kd", "9h")),
+            (("Qs", "Js"), ("2c", "7d", "9s")),
+        ]:
+            observation = flop_obs(cards=cards, board=board)
+            decision = postflop_decision(observation, simulations=50)
+            assert decision.action in observation.legal_actions
+
+    def test_bot_plays_postflop(self):
+        bot = HeuristicBot()
+        decision = bot.decide(flop_obs())
+        assert decision.reason.startswith("equity=")
+        assert decision.equity is not None
+
+
+class TestFullHand:
+    def test_full_hands_against_random_are_legal_and_explained(self):
+        from bots.common.random_bot import RandomBot
+        from bots.common.runner import play_match
+
+        match = play_match(
+            "10",
+            3,
+            [HeuristicBot(), RandomBot("10", 1)],
+            ["heuristic", "random"],
+        )
+        heuristic_decisions = [
+            decision
+            for record in match.records
+            for decision in record.decisions
+            if record.players[decision.seat] == "heuristic"
+        ]
+        assert heuristic_decisions
+        for decision in heuristic_decisions:
+            if decision.reason.startswith("chen="):
+                assert decision.equity is None
+                assert decision.pot_odds is None
+            else:
+                assert decision.reason.startswith("equity=")
+                assert decision.equity is not None
+                assert decision.pot_odds is not None

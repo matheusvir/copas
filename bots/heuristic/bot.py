@@ -3,11 +3,15 @@ from __future__ import annotations
 
 from bots.common.api import Decision, Observation
 from bots.heuristic.config import Config
-from bots.heuristic.policy import default_config, preflop_decision
+from bots.heuristic.policy import (
+    default_config,
+    postflop_decision,
+    preflop_decision,
+)
 
 
 class HeuristicBot:
-    """Chen-based pre-flop decisions."""
+    """Chen on the pre-flop and Monte Carlo equity plus pot odds after it."""
 
     name = "heuristic"
 
@@ -17,6 +21,4 @@ class HeuristicBot:
     def decide(self, observation: Observation) -> Decision:
         if observation.street == "preflop":
             return preflop_decision(observation, self.config)
-        raise NotImplementedError(
-            "post-flop equity policy is implemented in step 5"
-        )
+        return postflop_decision(observation, self.config)
