@@ -59,6 +59,16 @@ Sem branch de integração `projeto`: a integração acontece via PRs pequenos d
   git rebase origin/main
   ```
 
+### Título do PR
+
+Mesmo padrão dos commits: `<tipo>(<escopo>): <descrição curta em inglês>`.
+
+```text
+feat(heuristic): Chen preflop and pot-odds postflop bot vs random
+```
+
+Vale `feat`, `fix`, `test`, `refactor`, `docs`, `build` e `chore`, com o escopo da trilha. Sem `Feat/` com maiúscula nem número da issue solto no título (a issue vai em `closes #N` no corpo).
+
 ### Template de PR
 
 ```markdown
