@@ -1,0 +1,23 @@
+{
+  "version": "v1",
+  "_provenance": {
+    "open_raise_at": "ThePokerBank late-position line: open with 7+ (accessed 2026-12-12).",
+    "call_raise_at": "ThePokerBank: call a raise only with 10+.",
+    "reraise_at": "ThePokerBank: always raise or re-raise with 12+.",
+    "premium_at": "Provisional threshold for a full-pot raise.",
+    "bb_raise_at": "Big blind raises at 12+ when there was no raise (provisional split of the 12+ line).",
+    "raise_margin": "Provisional post-flop margin over pot odds to raise half pot.",
+    "strong_margin": "Provisional post-flop margin over pot odds to raise full pot."
+  },
+  "preflop": {
+    "open_raise_at": 7,
+    "call_raise_at": 10,
+    "reraise_at": 12,
+    "premium_at": 16,
+    "bb_raise_at": 12
+  },
+  "postflop": {
+    "raise_margin": 0.05,
+    "strong_margin": 0.20
+  }
+}
