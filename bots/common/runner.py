@@ -1,20 +1,28 @@
-"""Heads-up hand runner over PokerKit.
+"""Heads-up hand runner and deterministic match loop over PokerKit.
 
 The runner owns the card deck, drives the bots through the BotAPI, burns and
 deals from its own deck and asks the PHH helper for a round-trippable history.
 Bots never import PokerKit.
+
+In v0 the PokerKit blinds stay ``(1, 2)`` for every hand, so the physical
+button is always seat 1 (the small blind in heads-up). Seats rotate instead:
+each hand the bots and their names move one seat, so the bot occupying the
+button alternates while every bot keeps its own index-based RNG stream.
 """
 from __future__ import annotations
 
+import platform
 from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 from typing import Sequence
 
 from pokerkit import Automation, HandHistory, NoLimitTexasHoldem
 
-from bots.common.adapter import apply_action, to_observation
+from bots.common.adapter import apply_action, derive_button_seat, to_observation
 from bots.common.api import Bot, Decision
 from bots.common.cards import Deck
-from bots.common.phh import final_payoffs
+from bots.common.phh import final_payoffs, write_phh
 from bots.common.seeding import deck_seed_text
 
 AUTOMATIONS = (
@@ -55,11 +63,16 @@ class HandRecord:
     phh_text: str
 
 
-def button_seat_for_hand(hand_no: int, n_players: int = 2) -> int:
-    """Rotate the button one seat per hand (heads-up v0)."""
-    if n_players < 2:
-        raise ValueError("n_players must be at least 2")
-    return hand_no % n_players
+@dataclass(frozen=True)
+class MatchRecord:
+    seed: str
+    hands: int
+    records: tuple[HandRecord, ...]
+
+
+def _rotated(values: Sequence, offset: int) -> list:
+    n = len(values)
+    return [values[(index + offset) % n] for index in range(n)]
 
 
 def _new_game() -> NoLimitTexasHoldem:
@@ -76,8 +89,6 @@ def play_hand(
     """Play one heads-up hand and return its record plus PHH text."""
     if len(bots) != 2 or len(names) != 2:
         raise ValueError("the v0 runner is heads-up only")
-    if button_seat is None:
-        button_seat = button_seat_for_hand(hand_no, 2)
 
     deck = Deck(deck_seed_text(seed, hand_no))
     game = _new_game()
@@ -85,6 +96,8 @@ def play_hand(
 
     while state.can_deal_hole():
         state.deal_hole("".join(deck.draw(2)))
+    if button_seat is None:
+        button_seat = derive_button_seat(state)
 
     decisions: list[DecisionRecord] = []
     operations = 0
@@ -141,6 +154,47 @@ def play_hand(
     )
 
 
+def play_match(
+    seed: str,
+    hands: int,
+    bots: Sequence[Bot],
+    names: Sequence[str],
+) -> MatchRecord:
+    """Play ``hands`` heads-up hands, rotating seats one step per hand."""
+    if len(bots) != 2 or len(names) != 2:
+        raise ValueError("the v0 match loop is heads-up only")
+    if hands < 0:
+        raise ValueError("hands must be non-negative")
+    records = []
+    for hand_no in range(hands):
+        offset = hand_no % 2
+        records.append(
+            play_hand(
+                seed,
+                hand_no,
+                _rotated(bots, offset),
+                _rotated(names, offset),
+            )
+        )
+    return MatchRecord(seed=seed, hands=hands, records=tuple(records))
+
+
+def _package_version(name: str) -> str:
+    try:
+        return version(name)
+    except PackageNotFoundError:  # pragma: no cover - environment guard
+        return "unknown"
+
+
+def log_header(seed: str, hands: int) -> str:
+    """Single version line used instead of a runinfo module."""
+    return (
+        f"seed={seed} hands={hands} python={platform.python_version()} "
+        f"pokerkit={_package_version('pokerkit')} "
+        f"eval7={_package_version('eval7')}"
+    )
+
+
 def render_hand_log(record: HandRecord) -> str:
     """Deterministic one-line-per-decision rendering for a hand."""
     lines = [
@@ -154,3 +208,24 @@ def render_hand_log(record: HandRecord) -> str:
             f"reason={decision.reason}"
         )
     return "\n".join(lines)
+
+
+def render_match_log(match: MatchRecord) -> str:
+    lines = [log_header(match.seed, match.hands)]
+    lines.extend(render_hand_log(record) for record in match.records)
+    return "\n".join(lines)
+
+
+def write_match(match: MatchRecord, out_dir: str | Path) -> Path:
+    """Write ``match.log`` and one PHH file per hand under ``out_dir``."""
+    destination = Path(out_dir)
+    destination.mkdir(parents=True, exist_ok=True)
+    (destination / "match.log").write_text(
+        render_match_log(match), encoding="utf-8"
+    )
+    for record in match.records:
+        write_phh(
+            record.phh_text,
+            destination / f"hand-{record.hand_no + 1:04d}.phh",
+        )
+    return destination
