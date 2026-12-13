@@ -41,6 +41,23 @@ mesmos `payoffs` da partida. O campo opcional `players` registra o bot de cada
 assento; `hand` e `winnings` ficam de fora para que o histórico seja derivado só
 do estado.
 
+### Evidência (seed 42)
+
+Saída de `--seed 42 --hands 200`:
+
+```text
+seed=42 hands=200 python=3.12.3 pokerkit=0.7.8 eval7=0.1.11
+summary: seed=42 hands=200
+heuristic: net=+986 chips wins=43 ties=0 losses=157
+random: net=-986 chips wins=157 ties=0 losses=43
+```
+
+- 200 arquivos PHH gravados; todos recarregam e rejogam com `payoffs` iguais
+  (`verified=200 mismatches=0`).
+- Duas execuções de 100 mãos com a mesma seed geram diretórios idênticos
+  (`diff -r` sem diferenças).
+- Suíte local: `154 passed` em `python -m pytest bots/common bots/heuristic -q`.
+
 ### Limitações desta versão
 
 - Só heads-up (N=2). O contrato da BotAPI aceita de 2 a 6 jogadores, mas o
