@@ -44,11 +44,11 @@ Os limiares passam por algoritmo genético contra os outros bots. Cada indivídu
 
 ### 3.3 Bot por imitação
 
-A imitação aprende jogada humana a partir do [PHH dataset](https://github.com/uoftcprg/phh-dataset), que inclui as 10 mil mãos do Pluribus, com especificação em [PHH spec](https://phh.readthedocs.io) e cópia em [Zenodo](https://zenodo.org/records/17136841). O recorte é de 15 a 20 mil ações com 2, 3 e 6 jogadores.
+A imitação aprende jogada observada a partir do [PHH dataset](https://github.com/uoftcprg/phh-dataset), que inclui as 10 mil mãos do Pluribus, com especificação em [PHH spec](https://phh.readthedocs.io) e cópia em [Zenodo](https://zenodo.org/records/17136841). O alvo é até 18 mil decisões para 2, 3 e 6 jogadores. Como as fontes locais não oferecem PHH 3p No-Limit suficiente com cartas conhecidas, o estrato 3p pode ser completado por self-play sintético aprovado, sempre rotulado e armazenado separado dos exemplos observados.
 
 A entrada reúne cartas próprias, mesa, potes, stacks, posição, N e histórico recente de ações. A saída prevê a ação entre as 5 opções. A arquitetura é um MLP pequeno. Ele joga de forma humana em situação comum e falha fora da distribuição e contra blefe frequente. Esse limite interessa ao relatório.
 
-O sizing contínuo do PHH é mapeado para as 5 ações por fração do pote, com regra fixa e reprodutível: check/call, até 0.4 do pote como meio pote, até 0.8 como pote, acima como all-in, com fallback para check/call. O dataset é balanceado por street e N, com split de treino e validação, e o acompanhamento reporta perda e acurácia por street.
+O sizing contínuo do PHH é mapeado para as 5 ações por fração do pote, com regra fixa e reprodutível: fold e check/call preservam seus rótulos; para `cbr`, a fração é o total de fichas adicionadas pelo jogador dividido pelo pote total antes da ação (incluindo apostas ainda não recolhidas). Até 0.4 do pote vira meio pote, até 0.8 vira aposta de pote e acima vira all-in; sizing inválido usa check/call como fallback. O dataset é balanceado por street e N, com split de treino e validação por mão para evitar que decisões da mesma mão vazem entre os dois conjuntos, e o acompanhamento reporta perda e acurácia por street. Modelos treinados com dados sintéticos devem manter proveniência explícita; a avaliação observada em 2p/6p deve confirmar que a inclusão de 3p não degrada esse domínio.
 
 ### 3.4 Bot DQN em self-play
 

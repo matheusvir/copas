@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Local datasets, trained models, and generated evaluation output.
+data/raw/
+data/processed/
+artifacts/
+models/
+logs/
